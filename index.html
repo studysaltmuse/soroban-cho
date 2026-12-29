@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14342c">
+<meta name="description" content="珠を動かして数を置く算盤帖。読む・置く・足すの稽古で桁が解放され、位が上がります。">
+<title>算盤帖（Soroban-chō）</title>
+<style>
+:root{
+  --felt:#14342c; --felt-2:#1b463a; --wood:#5b3a22; --wood-2:#7a4e2c;
+  --bead:#c98a45; --bead-hi:#e8b06a; --paper:#f6efdd; --ink:#241a10;
+  --muted:#c9bfa4; --accent:#d64533; --gold:#e3b341; --ok:#7fd6a4;
+  --surface:#1e4a3e; --line:rgba(246,239,221,.22);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(900px 500px at 50% -10%,var(--felt-2),var(--felt) 65%);color:var(--paper);
+  font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;line-height:1.6}
+.skip{position:absolute;left:-9999px;top:0;background:var(--paper);color:var(--ink);padding:14px 18px;min-height:48px;z-index:50}
+.skip:focus{left:8px;top:8px}
+main{max-width:880px;margin:0 auto;padding:24px 16px 96px}
+header{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:14px}
+h1{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:clamp(30px,6vw,44px);margin:0;letter-spacing:.06em}
+.en{color:var(--muted);font-size:13px;letter-spacing:.18em}
+.lead{color:var(--muted);margin:12px 0 0;max-width:62ch}
+.rank{margin-left:auto;text-align:right}
+.rank .name{font-family:"Hiragino Mincho ProN",serif;font-size:22px;color:var(--gold)}
+.rank .sub{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0 14px}
+.tabs button,.btn{min-height:48px;padding:10px 18px;border-radius:8px;border:1px solid var(--line);
+  background:transparent;color:var(--paper);font:inherit;font-weight:700;cursor:pointer;touch-action:manipulation}
+.tabs button[aria-pressed="true"]{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.prompt{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+.prompt .q{font-size:clamp(20px,4.5vw,28px);font-weight:800;font-variant-numeric:tabular-nums}
+.prompt .hint{color:var(--muted);font-size:14px;margin-top:4px;min-height:1.6em}
+.prompt .hint.good{color:var(--ok);font-weight:700}
+.answer-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.answer-row input{min-height:48px;font-size:20px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);
+  background:#0f2b24;color:var(--paper);width:220px;font-variant-numeric:tabular-nums}
+/* --- 算盤 --- */
+.soroban{background:linear-gradient(180deg,var(--wood-2),var(--wood));border-radius:16px;padding:14px 10px 10px;
+  box-shadow:0 18px 40px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.25)}
+.cols{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.col{position:relative;display:flex;flex-direction:column;align-items:stretch;
+  background:linear-gradient(90deg,transparent calc(50% - 2px),rgba(30,18,8,.85) calc(50% - 2px),rgba(30,18,8,.85) calc(50% + 2px),transparent calc(50% + 2px))}
+.place{text-align:center;font-size:12px;color:#f0dcc0;font-weight:700;padding:2px 0 4px;letter-spacing:.08em}
+.beam{height:16px;background:linear-gradient(180deg,#8a5c33,#4c2e18);border-radius:3px;position:relative;margin:2px 0}
+.beam.unit::after,.beam.man::after{content:"";position:absolute;left:50%;top:50%;width:9px;height:9px;border-radius:50%;
+  transform:translate(-50%,-50%);background:var(--paper)}
+.beam.unit::after{background:var(--accent);box-shadow:0 0 0 2px rgba(255,255,255,.35)}
+.bead{position:relative;height:48px;border:0;background:transparent;cursor:pointer;padding:0;touch-action:manipulation;border-radius:8px}
+.bead::before{content:"";position:absolute;left:50%;top:50%;width:min(46px,92%);height:30px;
+  transform:translate(-50%,-50%) translateY(var(--shift,0px));
+  background:linear-gradient(180deg,var(--bead-hi) 0 42%,var(--bead) 46% 100%);
+  clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);
+  transition:transform .16s ease}
+.bead.five{--shift:-11px}
+.bead.five.on{--shift:11px}
+.bead.one{--shift:9px}
+.bead.one.on{--shift:-9px}
+.bead:hover::before{filter:brightness(1.12)}
+.digit{text-align:center;font-size:20px;font-weight:800;color:#ffe9c4;font-variant-numeric:tabular-nums;padding-top:4px;min-height:32px}
+.digit.hidden{visibility:hidden}
+.value{margin:16px 0 4px;text-align:center}
+.value .num{font-size:clamp(30px,7vw,46px);font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.04em}
+.value .reading{color:var(--muted);font-family:"Hiragino Mincho ProN",serif;font-size:17px;letter-spacing:.12em}
+.controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:26px}
+.stat{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:rgba(0,0,0,.16)}
+.stat .v{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+.stat .k{font-size:12px;color:var(--muted)}
+section.how{margin-top:28px;border-top:1px solid var(--line);padding-top:16px;color:var(--muted);font-size:14.5px}
+section.how h2{color:var(--paper);font-size:17px;margin:0 0 8px}
+section.how li{margin:4px 0}
+footer{margin-top:30px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+footer a{color:var(--gold);display:inline-flex;align-items:center;min-height:48px}
+.danger{margin-left:auto}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,16px);background:var(--paper);color:var(--ink);
+  padding:12px 20px;border-radius:999px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:60;max-width:92vw;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){.bead::before,.toast{transition:none}}
+@media (max-width:520px){.bead{height:48px}.place{font-size:11px}.rank{margin-left:0;text-align:left}}
+</style>
+</head>
+<body>
+<a class="skip" href="#soroban">算盤へ跳ぶ</a>
+<main>
+  <header>
+    <h1>算盤帖</h1><span class="en">SOROBAN-CHŌ</span>
+    <div class="rank"><div class="name" id="rankName">見習い</div><div class="sub" id="rankSub"></div></div>
+  </header>
+  <p class="lead">珠を梁（はり）へ寄せて数を置く帖です。梁の上が五珠、下が一珠。稽古で正解を重ねると扱える桁が増え、位が上がります。</p>
+
+  <div class="tabs" role="group" aria-label="稽古の種類">
+    <button type="button" data-mode="free" aria-pressed="true">自由に置く</button>
+    <button type="button" data-mode="read" aria-pressed="false">読む稽古</button>
+    <button type="button" data-mode="set" aria-pressed="false">置く稽古</button>
+    <button type="button" data-mode="add" aria-pressed="false">足す稽古</button>
+  </div>
+
+  <div class="prompt" id="prompt" hidden>
+    <div class="q" id="promptQ"></div>
+    <div class="hint" id="promptHint" role="status"></div>
+    <div class="answer-row" id="answerRow">
+      <input id="answerInput" type="text" inputmode="numeric" autocomplete="off" aria-label="答えの数" placeholder="数を入力">
+      <button class="btn primary" id="checkBtn" type="button">答え合わせ</button>
+      <button class="btn" id="nextBtn" type="button" hidden>次の一問</button>
+    </div>
+  </div>
+
+  <div class="soroban" id="soroban" aria-label="算盤。珠を押すと梁へ寄ったり離れたりします">
+    <div class="cols" id="cols"></div>
+  </div>
+
+  <div class="value" id="valueBox">
+    <div class="num" id="valueNum">0</div>
+    <div class="reading" id="valueReading">零</div>
+  </div>
+
+  <div class="controls">
+    <button class="btn" id="clearBtn" type="button">珠を払う（0に戻す）</button>
+    <button class="btn" id="sampleBtn" type="button">見本 1,234,567 を置く</button>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <section class="how">
+    <h2>珠の置き方</h2>
+    <ul>
+      <li>五珠（梁の上）を梁へ寄せると、その桁に5が入ります。</li>
+      <li>一珠（梁の下）は、梁へ寄せた個数がそのまま数になります。置きたい一珠を押すと、そこまでが寄ります。</li>
+      <li>赤い点が一の位、白い点が万の位です。桁の名前は算盤の上に書いてあります。</li>
+      <li>稽古は最初は二桁から。正解8回ごとに一桁増え、七桁まで解放されます。</li>
+    </ul>
+  </section>
+
+  <footer>
+    <a href="https://studysaltmuse.github.io/">工房へ戻る</a>
+    <button class="btn danger" id="resetBtn" type="button">記録を消す</button>
+  </footer>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+/* pure:start */
+const PLACES = ["百万","十万","万","千","百","十","一"];
+function digitsToValue(d){ return d.reduce((a,x)=>a*10+x,0); }
+function valueToDigits(v){ const d=[]; for(let i=6;i>=0;i--){ d.push(Math.floor(v/Math.pow(10,i))%10); } return d; }
+const KANJI_D = ["","一","二","三","四","五","六","七","八","九"];
+function readGroup(n){ // 1..9999
+  let s=""; const units=[[1000,"千"],[100,"百"],[10,"十"]];
+  for(const [u,name] of units){ const d=Math.floor(n/u)%10; if(d===1) s+=name; else if(d>1) s+=KANJI_D[d]+name; }
+  const one=n%10; if(one) s+=KANJI_D[one];
+  return s;
+}
+function kanjiReading(v){
+  if(v===0) return "零";
+  const man=Math.floor(v/10000), rest=v%10000;
+  let s=""; if(man) s+=readGroup(man)+"万"; if(rest) s+=readGroup(rest);
+  return s;
+}
+function unlockedDigits(correct){ return Math.min(7, 2 + Math.floor(correct/8)); }
+const RANKS = [[0,"見習い"],[120,"初段"],[300,"二段"],[550,"三段"],[900,"四段"],[1400,"算盤帖の主"]];
+function rankFor(points){ let r=RANKS[0]; for(const x of RANKS) if(points>=x[0]) r=x; return r; }
+function sanitizeSave(raw){
+  const blank={total:0,correct:0,bestStreak:0,points:0,byMode:{read:0,set:0,add:0}};
+  if(!raw || typeof raw!=="object" || Array.isArray(raw)) return blank;
+  const int=(x,max)=> (Number.isInteger(x)&&x>=0&&x<=max)?x:0;
+  const out={ total:int(raw.total,100000), correct:int(raw.correct,100000),
+    bestStreak:int(raw.bestStreak,100000), points:int(raw.points,10000000),
+    byMode:{read:0,set:0,add:0} };
+  if(out.correct>out.total) return blank;
+  if(raw.byMode && typeof raw.byMode==="object"){
+    for(const k of ["read","set","add"]) out.byMode[k]=int(raw.byMode[k],100000);
+  }
+  if(out.byMode.read+out.byMode.set+out.byMode.add>out.correct) return blank;
+  return out;
+}
+function randomWithDigits(digits, rng){
+  const lo=Math.pow(10,digits-1), hi=Math.pow(10,digits)-1;
+  return lo + Math.floor(rng()*(hi-lo+1));
+}
+/* pure:end */
+
+const KEY="soroban-cho-v1";
+let save;
+try{ save=sanitizeSave(JSON.parse(localStorage.getItem(KEY)||"null")); }
+catch(e){ save=sanitizeSave(null); }
+let digits=[0,0,0,0,0,0,0];
+let mode="free", streak=0, question=null, attempts=0, solved=false;
+const $=id=>document.getElementById(id);
+let toastTimer=null;
+function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"),2600); }
+function persist(){
+  try{ localStorage.setItem(KEY,JSON.stringify(save)); }
+  catch(e){ toast("記録を保存できませんでした（端末の保存領域を確認してください）"); }
+}
+
+/* 算盤の描画 */
+const colsEl=$("cols");
+const beadBtns=[];
+PLACES.forEach((place,ci)=>{
+  const col=document.createElement("div"); col.className="col";
+  const label=document.createElement("div"); label.className="place"; label.textContent=place; col.appendChild(label);
+  const five=document.createElement("button"); five.type="button"; five.className="bead five";
+  five.addEventListener("click",()=>{ digits[ci]=digits[ci]>=5?digits[ci]-5:digits[ci]+5; render(); });
+  col.appendChild(five);
+  const beam=document.createElement("div"); beam.className="beam"+(ci===6?" unit":ci===2?" man":""); col.appendChild(beam);
+  const ones=[];
+  for(let i=0;i<4;i++){
+    const b=document.createElement("button"); b.type="button"; b.className="bead one";
+    b.addEventListener("click",()=>{
+      const cur=digits[ci]%5, base=digits[ci]-cur;
+      digits[ci]=base+(i<cur?i:i+1); render();
+    });
+    ones.push(b); col.appendChild(b);
+  }
+  const dig=document.createElement("div"); dig.className="digit"; col.appendChild(dig);
+  colsEl.appendChild(col);
+  beadBtns.push({five,ones,dig});
+});
+
+function render(){
+  const hide = mode!=="free";
+  digits.forEach((d,ci)=>{
+    const {five,ones,dig}=beadBtns[ci];
+    five.classList.toggle("on",d>=5);
+    five.setAttribute("aria-pressed",String(d>=5));
+    five.setAttribute("aria-label",PLACES[ci]+"の位の五珠"+(d>=5?"（梁に寄っています）":""));
+    ones.forEach((b,i)=>{
+      b.classList.toggle("on",i<d%5);
+      b.setAttribute("aria-pressed",String(i<d%5));
+      b.setAttribute("aria-label",PLACES[ci]+"の位の一珠 "+(i+1)+"個目"+(i<d%5?"（梁に寄っています）":""));
+    });
+    dig.textContent=String(d);
+    dig.classList.toggle("hidden",hide);
+  });
+  const v=digitsToValue(digits);
+  $("valueNum").textContent = hide ? "？ ？ ？": v.toLocaleString("ja-JP");
+  $("valueReading").textContent = hide ? "珠を読んでみましょう" : kanjiReading(v);
+  renderStats();
+}
+function renderStats(){
+  const rank=rankFor(save.points);
+  $("rankName").textContent=rank[1];
+  const next=RANKS.find(r=>r[0]>save.points);
+  $("rankSub").textContent=save.points+"点"+(next?"・次の位まであと"+(next[0]-save.points)+"点":"・最高位");
+  const items=[
+    [unlockedDigits(save.correct)+"桁","扱える桁（正解8回で解放）"],
+    [save.correct+" / "+save.total,"正解 / 出題"],
+    [streak+"（最長 "+save.bestStreak+"）","連続正解"],
+    ["読"+save.byMode.read+"・置"+save.byMode.set+"・足"+save.byMode.add,"稽古ごとの正解"],
+  ];
+  $("stats").innerHTML=items.map(([v,k])=>'<div class="stat"><div class="v"></div><div class="k"></div></div>').join("");
+  [...$("stats").children].forEach((el,i)=>{ el.querySelector(".v").textContent=items[i][0]; el.querySelector(".k").textContent=items[i][1]; });
+}
+
+/* 稽古 */
+function setHint(text,good){
+  const h=$("promptHint"); h.textContent=text; h.classList.toggle("good",!!good);
+}
+function newQuestion(){
+  attempts=0; solved=false;
+  const d=unlockedDigits(save.correct);
+  $("nextBtn").hidden=true; $("checkBtn").hidden=false;
+  $("answerInput").value="";
+  $("answerInput").style.display = mode==="read" ? "" : "none";
+  if(mode==="read"){
+    question=randomWithDigits(d,Math.random);
+    digits=valueToDigits(question);
+    $("promptQ").textContent="この珠はいくつ？（"+d+"桁）";
+    setHint("五珠は5、一珠は寄っている個数。万の位の白い点が目印です。");
+    setTimeout(()=>$("answerInput").focus(),0);
+  }else if(mode==="set"){
+    question=randomWithDigits(d,Math.random);
+    digits=[0,0,0,0,0,0,0];
+    $("promptQ").textContent=question.toLocaleString("ja-JP")+" を置いてください";
+    setHint("珠を押して梁へ寄せたら、答え合わせを押します。");
+  }else if(mode==="add"){
+    const a=randomWithDigits(d,Math.random);
+    const b=randomWithDigits(Math.max(1,d-1),Math.random);
+    question=a+b;
+    digits=valueToDigits(a);
+    $("promptQ").textContent=a.toLocaleString("ja-JP")+" ＋ "+b.toLocaleString("ja-JP")+" は？";
+    setHint("最初の数が置いてあります。珠を動かして答えにしてください。繰り上がりに注意。");
+  }
+  render();
+}
+function check(){
+  if(solved||question===null) return;
+  let given;
+  if(mode==="read"){
+    const raw=$("answerInput").value.replace(/[,\s，]/g,"");
+    if(!/^\d+$/.test(raw)){ setHint("数を入力してください（例: 1234）。"); return; }
+    given=parseInt(raw,10);
+  }else{
+    given=digitsToValue(digits);
+  }
+  attempts++;
+  if(given===question){
+    solved=true;
+    const before=unlockedDigits(save.correct);
+    save.total++; save.correct++; save.byMode[mode]++;
+    streak++; save.bestStreak=Math.max(save.bestStreak,streak);
+    const gained=10+Math.min(10,streak-1)*2;
+    save.points+=gained;
+    persist();
+    const after=unlockedDigits(save.correct);
+    setHint("正解です。"+question.toLocaleString("ja-JP")+"（"+kanjiReading(question)+"）・"+gained+"点"+
+      (after>before?"・"+after+"桁が解放されました":""),true);
+    $("checkBtn").hidden=true; $("nextBtn").hidden=false; $("nextBtn").focus();
+    if(mode!=="read") render();
+    else renderStats();
+  }else{
+    if(attempts===1){
+      streak=0; renderStats();
+      if(mode==="read"){
+        const qd=valueToDigits(question);
+        const nz=qd.map((x,i)=>x?PLACES[i]+"の位が"+x:null).filter(Boolean).join("、");
+        setHint("惜しい。桁ごとに読むと、"+nz+" です。もう一度入力してみてください。");
+      }else{
+        const diff=question-given;
+        setHint("惜しい。今の珠は答えより"+Math.abs(diff).toLocaleString("ja-JP")+(diff>0?"小さい":"大きい")+"です。珠を直してもう一度。");
+      }
+    }else{
+      save.total++; streak=0; persist();
+      solved=true;
+      setHint("答えは "+question.toLocaleString("ja-JP")+"（"+kanjiReading(question)+"）でした。珠の形を眺めて、次へ進みましょう。");
+      if(mode!=="read"){ digits=valueToDigits(question); }
+      $("checkBtn").hidden=true; $("nextBtn").hidden=false; $("nextBtn").focus();
+      render();
+    }
+  }
+}
+document.querySelectorAll(".tabs button").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+    mode=btn.dataset.mode;
+    document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-pressed",String(b===btn)));
+    $("prompt").hidden = mode==="free";
+    if(mode==="free"){ question=null; render(); }
+    else newQuestion();
+  });
+});
+$("checkBtn").addEventListener("click",check);
+$("nextBtn").addEventListener("click",newQuestion);
+$("answerInput").addEventListener("keydown",e=>{ if(e.key==="Enter") check(); });
+$("clearBtn").addEventListener("click",()=>{ digits=[0,0,0,0,0,0,0]; render(); });
+$("sampleBtn").addEventListener("click",()=>{
+  if(mode!=="free"){ toast("見本は「自由に置く」で置けます"); return; }
+  digits=valueToDigits(1234567); render();
+});
+let resetArmed=false, resetTimer=null;
+$("resetBtn").addEventListener("click",()=>{
+  if(!resetArmed){
+    resetArmed=true; $("resetBtn").textContent="本当に消す（もう一度押す）";
+    resetTimer=setTimeout(()=>{ resetArmed=false; $("resetBtn").textContent="記録を消す"; },4000);
+    return;
+  }
+  clearTimeout(resetTimer); resetArmed=false; $("resetBtn").textContent="記録を消す";
+  save=sanitizeSave(null); streak=0; persist(); render(); toast("記録を消しました");
+});
+render();
+</script>
+<script src="https://studysaltmuse.github.io/rating.js" defer></script>
+</body>
+</html>
