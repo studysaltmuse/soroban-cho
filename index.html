@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#14342c">
-<meta name="description" content="珠を動かして数を置く算盤帖。読む・置く・足すの稽古で桁が解放され、位が上がります。">
+<meta name="description" content="珠を動かして数を置く算盤帖。読む・置く・足す・引くの稽古で桁が解放され、位が上がります。">
 <title>算盤帖（Soroban-chō）</title>
 <style>
 :root{
@@ -100,6 +100,7 @@ footer a{color:var(--gold);display:inline-flex;align-items:center;min-height:48p
     <button type="button" data-mode="read" aria-pressed="false">読む稽古</button>
     <button type="button" data-mode="set" aria-pressed="false">置く稽古</button>
     <button type="button" data-mode="add" aria-pressed="false">足す稽古</button>
+    <button type="button" data-mode="sub" aria-pressed="false">引く稽古</button>
   </div>
 
   <div class="prompt" id="prompt" hidden>
@@ -135,6 +136,7 @@ footer a{color:var(--gold);display:inline-flex;align-items:center;min-height:48p
       <li>一珠（梁の下）は、梁へ寄せた個数がそのまま数になります。置きたい一珠を押すと、そこまでが寄ります。</li>
       <li>赤い点が一の位、白い点が万の位です。桁の名前は算盤の上に書いてあります。</li>
       <li>稽古は最初は二桁から。正解8回ごとに一桁増え、七桁まで解放されます。</li>
+      <li>引く稽古で桁が足りないときは、上の桁から1を借りて10にしてから引きます（借り）。五珠を払って一珠を足す形になる桁もあります。</li>
     </ul>
   </section>
 
@@ -168,22 +170,49 @@ function unlockedDigits(correct){ return Math.min(7, 2 + Math.floor(correct/8));
 const RANKS = [[0,"見習い"],[120,"初段"],[300,"二段"],[550,"三段"],[900,"四段"],[1400,"算盤帖の主"]];
 function rankFor(points){ let r=RANKS[0]; for(const x of RANKS) if(points>=x[0]) r=x; return r; }
 function sanitizeSave(raw){
-  const blank={total:0,correct:0,bestStreak:0,points:0,byMode:{read:0,set:0,add:0}};
+  const blank={total:0,correct:0,bestStreak:0,points:0,byMode:{read:0,set:0,add:0,sub:0}};
   if(!raw || typeof raw!=="object" || Array.isArray(raw)) return blank;
   const int=(x,max)=> (Number.isInteger(x)&&x>=0&&x<=max)?x:0;
   const out={ total:int(raw.total,100000), correct:int(raw.correct,100000),
     bestStreak:int(raw.bestStreak,100000), points:int(raw.points,10000000),
-    byMode:{read:0,set:0,add:0} };
+    byMode:{read:0,set:0,add:0,sub:0} };
   if(out.correct>out.total) return blank;
   if(raw.byMode && typeof raw.byMode==="object"){
-    for(const k of ["read","set","add"]) out.byMode[k]=int(raw.byMode[k],100000);
+    for(const k of ["read","set","add","sub"]) out.byMode[k]=int(raw.byMode[k],100000);
   }
-  if(out.byMode.read+out.byMode.set+out.byMode.add>out.correct) return blank;
+  if(out.byMode.read+out.byMode.set+out.byMode.add+out.byMode.sub>out.correct) return blank;
   return out;
 }
 function randomWithDigits(digits, rng){
   const lo=Math.pow(10,digits-1), hi=Math.pow(10,digits)-1;
   return lo + Math.floor(rng()*(hi-lo+1));
+}
+function countBorrows(a,b){
+  let borrows=0, borrowed=0;
+  while(a>0||b>0){
+    const da=a%10-borrowed, db=b%10;
+    if(da<db){ borrows++; borrowed=1; } else borrowed=0;
+    a=Math.floor(a/10); b=Math.floor(b/10);
+  }
+  return borrows;
+}
+function makeAddQuestion(digits, rng){
+  const a=randomWithDigits(digits,rng);
+  let b=randomWithDigits(Math.max(1,digits-1),rng);
+  if(a+b>9999999) b=9999999-a; // 七桁の盤に収める
+  return {a,b,answer:a+b};
+}
+function makeSubQuestion(digits, rng){
+  let best=null;
+  for(let i=0;i<24;i++){
+    const a=randomWithDigits(digits,rng);
+    let b=randomWithDigits(Math.max(1,digits-1),rng);
+    if(b>=a) b=Math.max(1,Math.floor(a/2));
+    const q={a,b,answer:a-b,borrows:countBorrows(a,b)};
+    if(q.borrows>0) return q; // 借りのある問題を優先
+    if(!best) best=q;
+  }
+  return best;
 }
 /* pure:end */
 
@@ -255,7 +284,7 @@ function renderStats(){
     [unlockedDigits(save.correct)+"桁","扱える桁（正解8回で解放）"],
     [save.correct+" / "+save.total,"正解 / 出題"],
     [streak+"（最長 "+save.bestStreak+"）","連続正解"],
-    ["読"+save.byMode.read+"・置"+save.byMode.set+"・足"+save.byMode.add,"稽古ごとの正解"],
+    ["読"+save.byMode.read+"・置"+save.byMode.set+"・足"+save.byMode.add+"・引"+save.byMode.sub,"稽古ごとの正解"],
   ];
   $("stats").innerHTML=items.map(([v,k])=>'<div class="stat"><div class="v"></div><div class="k"></div></div>').join("");
   [...$("stats").children].forEach((el,i)=>{ el.querySelector(".v").textContent=items[i][0]; el.querySelector(".k").textContent=items[i][1]; });
@@ -283,12 +312,18 @@ function newQuestion(){
     $("promptQ").textContent=question.toLocaleString("ja-JP")+" を置いてください";
     setHint("珠を押して梁へ寄せたら、答え合わせを押します。");
   }else if(mode==="add"){
-    const a=randomWithDigits(d,Math.random);
-    const b=randomWithDigits(Math.max(1,d-1),Math.random);
-    question=a+b;
-    digits=valueToDigits(a);
-    $("promptQ").textContent=a.toLocaleString("ja-JP")+" ＋ "+b.toLocaleString("ja-JP")+" は？";
+    const q=makeAddQuestion(d,Math.random);
+    question=q.answer;
+    digits=valueToDigits(q.a);
+    $("promptQ").textContent=q.a.toLocaleString("ja-JP")+" ＋ "+q.b.toLocaleString("ja-JP")+" は？";
     setHint("最初の数が置いてあります。珠を動かして答えにしてください。繰り上がりに注意。");
+  }else if(mode==="sub"){
+    const q=makeSubQuestion(d,Math.random);
+    question=q.answer;
+    digits=valueToDigits(q.a);
+    $("promptQ").textContent=q.a.toLocaleString("ja-JP")+" − "+q.b.toLocaleString("ja-JP")+" は？";
+    setHint("最初の数が置いてあります。珠を払って答えにしてください。"+
+      (q.borrows>0?"桁が足りないところは、上の桁から1を借りて10にします（借りが"+q.borrows+"か所）。":"借りなしで引けます。"));
   }
   render();
 }
